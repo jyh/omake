@@ -1,0 +1,34 @@
+name: probe lm_channel
+on: push
+permissions:
+  contents: read
+jobs:
+  show:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, compiler: mingw, threads: system }
+          - { os: windows-latest, compiler: msvc, threads: system }
+          - { os: ubuntu-latest, compiler: "", threads: "null" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: ocaml-omake/omake, ref: db1a39e787ec09421aab855de556f4faf609b5d0, path: omake }
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.4"
+          windows-compiler: ${{ matrix.compiler || 'mingw' }}
+      - shell: bash
+        run: |
+          opam exec -- bash ./build.sh omake ${{ matrix.threads }} show.ml out
+          cd out
+          if [ "$RUNNER_OS" = Windows ]; then
+            for c in hang hang-forever dropped mode; do echo "== $c"; /usr/bin/timeout 20 ./show.exe $c || echo "exit code $? (124: stopped after 20 s)"; done
+          else
+            echo "== late"; ./show.exe late
+            echo "== twice"; ( ulimit -S -f 1; ./show.exe twice )
+          fi
